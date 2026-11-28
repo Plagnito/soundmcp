@@ -6,8 +6,8 @@ MIDI and includes the Studio sample banks.
 
 ## Run the server
 
-Install Node.js 18 or later and make sure `node` is on PATH. The Python
-distribution includes the JavaScript engine and its banks.
+Use Python 3.10 or later and install Node.js 18 or later. Make sure `node`
+is on PATH. The Python distribution includes the JavaScript engine and its banks.
 
 ```sh
 uvx soundmcp
