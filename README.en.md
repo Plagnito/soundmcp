@@ -5,7 +5,7 @@
 SoundMCP composes instrumental music and generates sound effects and looping ambiences for games and media. It runs locally on Node.js 18 or later. The Studio palette includes recorded instruments.
 
 Run the server from PyPI with `uvx soundmcp`, or install it with
-`pip install soundmcp` and run `soundmcp`. Node.js still needs to be on PATH.
+`pip install soundmcp` and run `soundmcp`. Use Python 3.10+ and Node.js 18+ on PATH.
 The Python launcher writes renders to `~/.soundmcp/output` by default. Set
 `SOUNDMCP_OUTPUT_DIR` to choose a different default for the server.
 

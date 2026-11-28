@@ -42,7 +42,7 @@ git clone https://github.com/Plagnito/soundmcp.git
 node soundmcp/src/index.js   # démarre le serveur MCP sur stdio
 ```
 
-Le paquet PyPI utilise lui aussi Node.js ≥ 18. Lance le serveur avec
+Le paquet PyPI demande Python ≥ 3.10 et Node.js ≥ 18. Lance le serveur avec
 `uvx soundmcp` ou installe-le avec `pip install soundmcp`, puis lance
 `soundmcp`. Pour cette installation, les rendus sont écrits par défaut
 dans `~/.soundmcp/output`. La variable `SOUNDMCP_OUTPUT_DIR` règle le

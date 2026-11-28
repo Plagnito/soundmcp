@@ -7,7 +7,7 @@ name = "soundmcp"
 dynamic = ["version"]
 description = "Local MCP server for instrumental music, sound effects, and ambience"
 readme = "python/README.md"
-requires-python = ">=3.9"
+requires-python = ">=3.10"
 license = "MIT"
 license-files = ["LICENSE", "banks/studio/CREDITS.md"]
 authors = [{name = "Plagnito"}]
