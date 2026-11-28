@@ -1,3 +1,10 @@
+# SoundMCP 2.5.1
+
+- La distribution Python fournit le serveur MCP et les banques Studio. Le lanceur utilise Node.js et écrit par défaut dans `~/.soundmcp/output`.
+- La variable `SOUNDMCP_OUTPUT_DIR` permet de choisir le dossier de sortie par défaut du serveur.
+
+---
+
 # SoundMCP 2.5.0
 
 - Huit profils MCP permettent d’adapter le catalogue à la musique, aux sons ou aux deux. Le profil par défaut conserve les 18 outils et leurs définitions évaluées. Choisissez un autre profil avec `SOUNDMCP_TOOLSET` et redémarrez le serveur.

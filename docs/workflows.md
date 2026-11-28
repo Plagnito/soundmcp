@@ -85,3 +85,26 @@ python scripts/compare-tdqs.py --reference reference-1.json reference-2.json --c
 Soumets les exports de `tools/list` au même évaluateur TDQS dans la même langue. Compare le profil complet à la référence, puis mesure les trois regroupements seuls et le profil compact. Le script indique le minimum par outil, les quatre axes de cohérence et les résultats de chaque répétition.
 
 Le `Dockerfile` lance le serveur stdio avec l’utilisateur `node` et les banques embarquées. Pour Glama, rattache le build au commit de la release et compare-le au `git_commit` et au SHA-512 du manifeste de contrôle. [TDQS](https://tdqs.dev/cli) · [Indexation Glama](https://glama.ai/mcp/methodology)
+
+### Publication sur PyPI
+
+Le workflow GitHub Actions **SoundMCP Python distribution** construit les
+archives et teste le wheel installé sur Linux, Windows et macOS. Pour
+autoriser la première publication, ajoute un Trusted Publisher dans
+chacun des comptes d’index. Le propriétaire GitHub est `Plagnito`, le
+dépôt `soundmcp` et le fichier `publish-pypi.yml`. Le nom du projet est
+`soundmcp`. Choisis l’environnement `testpypi` sur TestPyPI et
+`pypi` sur PyPI. [TestPyPI](https://test.pypi.org/manage/account/publishing/) ·
+[PyPI](https://pypi.org/manage/account/publishing/) ·
+[Configuration officielle](https://docs.pypi.org/trusted-publishers/creating-a-project-through-oidc/)
+
+Depuis l’étiquette qui correspond à la version de `package.json`, lance
+d’abord le workflow avec `registry=testpypi`. Vérifie que le lanceur
+installé affiche la version attendue et qu’un client MCP peut se connecter.
+
+```sh
+python -m pip install --index-url https://test.pypi.org/simple/ --no-deps --only-binary=:all: soundmcp==2.5.1
+soundmcp --version
+```
+
+Lance ensuite le même workflow, sur la même étiquette, avec `registry=pypi`.
