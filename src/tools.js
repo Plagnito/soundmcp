@@ -49,7 +49,9 @@ const { previewLoopChoices } = require('./loop-audition');
 const { MAX_EXCERPT_BARS, PRESERVE_EXCERPT, readDevelopment } = require('./develop-excerpt');
 const { readMidiMotif } = require('./midi-motif');
 
-const DEFAULT_OUTPUT_DIR = path.join(__dirname, '..', 'output');
+const DEFAULT_OUTPUT_DIR = process.env.SOUNDMCP_OUTPUT_DIR
+  ? path.resolve(process.env.SOUNDMCP_OUTPUT_DIR)
+  : path.join(__dirname, '..', 'output');
 const OUTPUT_TOOLS = new Set(['design_sound', 'calibrate_sound', 'play_sound', 'preview_sounds', 'compare_sounds', 'vary_sound',
   'draft_music', 'create_music', 'edit_music', 'mix_music', 'preview_music', 'compare_music_choices', 'compare_builds',
   'finish_music', 'create_sfx', 'create_ambience']);

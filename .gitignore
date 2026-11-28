@@ -1,6 +1,7 @@
 # Exports locaux et banques PCM avant compression
 /output/
 /tmp/
+/dist/
 /debug.log
 __pycache__/
 /banks/studio/*.pcm

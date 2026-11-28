@@ -1,0 +1,53 @@
+[build-system]
+requires = ["hatchling==1.29.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "soundmcp"
+dynamic = ["version"]
+description = "Local MCP server for instrumental music, sound effects, and ambience"
+readme = "python/README.md"
+requires-python = ">=3.9"
+license = "MIT"
+license-files = ["LICENSE", "banks/studio/CREDITS.md"]
+authors = [{name = "Plagnito"}]
+keywords = ["mcp", "music", "sound-effects", "wav", "midi"]
+classifiers = [
+  "Environment :: Console",
+  "Programming Language :: JavaScript",
+  "Programming Language :: Python :: 3",
+  "Topic :: Multimedia :: Sound/Audio",
+]
+
+[project.urls]
+Repository = "https://github.com/Plagnito/soundmcp"
+Issues = "https://github.com/Plagnito/soundmcp/issues"
+Changelog = "https://github.com/Plagnito/soundmcp/blob/master/CHANGELOG.md"
+
+[project.scripts]
+soundmcp = "soundmcp.__main__:main"
+
+[tool.hatch.version]
+path = "package.json"
+pattern = '"version"\s*:\s*"(?P<version>[^"]+)"'
+
+[tool.hatch.build]
+include = [
+  "/python/soundmcp/*.py",
+  "/package.json",
+  "/src/*.js",
+  "/banks/studio/*.json",
+  "/banks/studio/*.pcm.br",
+  "/banks/studio/CREDITS.md",
+]
+
+[tool.hatch.build.targets.wheel]
+exclude = ["/package.json"]
+
+[tool.hatch.build.targets.wheel.sources]
+python = ""
+src = "soundmcp/_engine/src"
+banks = "soundmcp/_engine/banks"
+
+[tool.hatch.build.targets.wheel.force-include]
+"package.json" = "soundmcp/_engine/package.json"
