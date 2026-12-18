@@ -45,7 +45,11 @@
     "access": "public"
   },
   "scripts": {
-    "start": "node src/index.js",
+    "dev": "node examples/web-audio-adaptive/serve.js",
+    "build": "node -e \"const fs=require('node:fs'),p=require('node:path'),{execFileSync}=require('node:child_process');const g=p.resolve('examples/godot-adaptive/generated'),c=p.join(g,'current.txt');if(!fs.existsSync(c)||!fs.existsSync(p.join(g,fs.readFileSync(c,'utf8').trim()))){execFileSync(process.execPath,['examples/godot-adaptive/prepare-demo.js'],{stdio:'inherit'});}\"",
+    "start": "node examples/web-audio-adaptive/serve.js",
+    "start:mcp": "node src/index.js",
+    "lint": "node --check src/index.js && node --check src/http-server.js && node --check src/tools.js && node --check src/cli.js && node --check src/inline-audio.js && node --check src/mcp-workflows.js && node --check src/studio-tool-contracts.js && node --check src/dsp.js && node --check src/ambience.js && node --check src/adaptive-music.js && node --check examples/web-audio-adaptive/serve.js",
     "test": "node scripts/smoke.js && node scripts/quality.js && node scripts/studio.js && node scripts/workflow.js && node scripts/sound-design.js && node scripts/custom-synth.js && node scripts/production-workflows.js && node scripts/workflow-quality.js && node --test examples/web-audio-adaptive/player.test.mjs",
     "check:release": "node scripts/release-check.js",
     "check:toolsets": "node scripts/inspect-toolsets.js",

@@ -1,77 +1,344 @@
 <!doctype html>
-<html lang="en">
+<html lang="fr">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>SoundMCP adaptive music</title>
+  <title>SoundMCP Studio</title>
   <style>
-    :root { color-scheme: light dark; font: 1rem/1.6 system-ui, sans-serif; }
-    body { box-sizing: border-box; max-width: 38rem; margin: 12vh auto 0; padding: 0 1.5rem; }
-    h1 { line-height: 1.2; }
-    .controls { display: flex; flex-wrap: wrap; gap: .75rem; }
-    button { font: inherit; padding: .4rem .8rem; }
-    label { display: flex; align-items: center; gap: .75rem; margin: 1.4rem 0; }
+    :root {
+      color-scheme: dark;
+      --bg: #111215;
+      --surface: #181a1f;
+      --surface-2: #20232a;
+      --border: #2c303a;
+      --text: #eceef2;
+      --muted: #8f96a6;
+      --amber: #e5a240;
+      --amber-dim: rgba(229, 162, 64, 0.14);
+      --green: #3fb68b;
+      --red: #e06c75;
+      --radius: 10px;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text); font: 14px/1.5 var(--sans); }
+    .app { max-width: 1120px; margin: 0 auto; padding: 20px 20px 48px; }
+    header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; padding-bottom: 18px; border-bottom: 1px solid var(--border); }
+    .brand { display: flex; align-items: baseline; gap: 10px; }
+    .brand h1 { margin: 0; font-size: 20px; letter-spacing: -0.02em; font-weight: 700; }
+    .brand span { font-family: var(--mono); font-size: 12px; color: var(--amber); }
+    nav { display: flex; flex-wrap: wrap; gap: 6px; }
+    .tab {
+      background: transparent; color: var(--muted); border: 1px solid transparent;
+      padding: 7px 12px; border-radius: 8px; cursor: pointer; font: 500 13px/1 var(--sans);
+      transition: color .15s, background .15s, border-color .15s;
+    }
+    .tab:hover { color: var(--text); background: var(--surface); }
+    .tab.active { color: var(--amber); background: var(--amber-dim); border-color: rgba(229, 162, 64, 0.35); }
+    main { margin-top: 22px; }
+    .panel { display: none; }
+    .panel.active { display: block; }
+    .grid { display: grid; grid-template-columns: repeat(12, 1fr); gap: 16px; }
+    .card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 18px; grid-column: span 12;
+    }
+    .col-7 { grid-column: span 7; }
+    .col-5 { grid-column: span 5; }
+    .col-6 { grid-column: span 6; }
+    @media (max-width: 860px) { .col-7, .col-5, .col-6 { grid-column: span 12; } }
+    h2 { margin: 0 0 12px; font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
+    h3 { margin: 0 0 8px; font-size: 13px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+    p.desc { margin: 0 0 14px; color: var(--muted); font-size: 13px; }
+    label { display: flex; flex-direction: column; gap: 5px; font-size: 12px; color: var(--muted); margin-bottom: 12px; }
+    label.inline { flex-direction: row; align-items: center; gap: 8px; color: var(--text); cursor: pointer; }
+    input, select, textarea {
+      width: 100%; background: var(--surface-2); color: var(--text);
+      border: 1px solid var(--border); border-radius: 7px; padding: 8px 10px;
+      font: 13px/1.4 var(--sans); outline: none;
+    }
+    input:focus, select:focus, textarea:focus { border-color: var(--amber); }
+    textarea { resize: vertical; min-height: 76px; }
+    .row { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; }
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 6px; }
+    button.btn {
+      background: var(--surface-2); color: var(--text); border: 1px solid var(--border);
+      padding: 8px 14px; border-radius: 7px; font: 500 13px/1 var(--sans); cursor: pointer;
+    }
+    button.btn:hover:not(:disabled) { border-color: var(--muted); }
+    button.btn.primary { background: var(--amber); color: #16130e; border-color: var(--amber); font-weight: 600; }
+    button.btn.primary:hover:not(:disabled) { filter: brightness(1.07); }
+    button.btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .status { font-size: 12px; color: var(--muted); font-family: var(--mono); min-height: 18px; }
+    .status.error { color: var(--red); }
+    .status.ok { color: var(--green); }
+    .results { display: flex; flex-direction: column; gap: 12px; margin-top: 14px; }
+    .item {
+      background: var(--surface-2); border: 1px solid var(--border);
+      border-radius: 8px; padding: 12px; display: flex; flex-direction: column; gap: 8px;
+    }
+    .item-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; }
+    .item-title { font-weight: 600; font-size: 13px; }
+    .metrics { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+    audio { width: 100%; height: 34px; }
+    a.dl {
+      color: var(--amber); text-decoration: none; font-size: 12px; font-family: var(--mono);
+      border: 1px solid rgba(229, 162, 64, 0.35); padding: 4px 8px; border-radius: 6px;
+    }
+    a.dl:hover { background: var(--amber-dim); }
+    pre.code {
+      margin: 8px 0 0; padding: 12px; background: #0d0e11; border: 1px solid var(--border);
+      border-radius: 8px; font: 12px/1.5 var(--mono); color: #cfd5e3; overflow-x: auto; max-height: 280px;
+    }
+    .timeline { display: grid; grid-template-columns: 1fr 2fr 1.2fr; gap: 6px; margin: 16px 0; }
+    .seg {
+      background: var(--surface-2); border: 1px solid var(--border); border-radius: 7px;
+      padding: 10px; text-align: center; font-family: var(--mono); font-size: 12px; color: var(--muted);
+    }
+    .seg.active { color: #16130e; background: var(--amber); border-color: var(--amber); font-weight: 700; }
+    .seg.queued { color: var(--amber); border-color: var(--amber); }
+    .list-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    .list-table th, .list-table td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--border); }
+    .list-table th { color: var(--muted); font-weight: 500; font-family: var(--mono); font-size: 11px; }
+    .mono { font-family: var(--mono); }
+    .check-row { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 12px; }
+    .check-row label { margin: 0; }
+    input[type="checkbox"] { width: auto; accent-color: var(--amber); }
+    input[type="range"] { padding: 0; accent-color: var(--amber); }
+    .score-bar { padding: 8px 10px; border-radius: 6px; background: #13151a; border: 1px solid var(--border); font-family: var(--mono); font-size: 12px; }
+    .empty { color: var(--muted); font-size: 13px; padding: 12px 0; }
   </style>
 </head>
 <body>
-  <h1>Adaptive music</h1>
-  <div class="controls">
-    <button id="play">Play</button>
-    <button id="exit" disabled>Exit at a loop boundary</button>
-    <button id="stop" disabled>Stop</button>
+  <div class="app">
+    <header>
+      <div class="brand">
+        <h1>SoundMCP Studio</h1>
+        <span id="version-label">HTTP MCP</span>
+      </div>
+      <nav role="tablist">
+        <button class="tab active" data-tab="composer">Compositeur</button>
+        <button class="tab" data-tab="sfx">SFX &amp; Ambiances</button>
+        <button class="tab" data-tab="synth">Labo Synthé</button>
+        <button class="tab" data-tab="adaptive">Lecteur adaptatif</button>
+        <button class="tab" data-tab="library">Bibliothèque &amp; MCP</button>
+      </nav>
+    </header>
+
+    <main>
+      <!-- COMPOSER -->
+      <section class="panel active" id="panel-composer">
+        <div class="grid">
+          <div class="card col-7">
+            <h2>Esquisser depuis un brief</h2>
+            <p class="desc">Génère jusqu’à trois esquisses éditables avec préécoute alignée en sonie.</p>
+            <label>Brief musical (FR ou EN)
+              <textarea id="draft-brief">24 secondes pour une exploration nocturne calme, piano feutré et flûte douce en ré lydien</textarea>
+            </label>
+            <div class="row">
+              <label>Variantes
+                <select id="draft-variants"><option value="1">1</option><option value="2" selected>2</option><option value="3">3</option></select>
+              </label>
+              <label>Palette
+                <select id="draft-palette"><option value="synth" selected>Synthé (local)</option><option value="studio">Studio (échantillons)</option></select>
+              </label>
+              <label>Phrasé
+                <select id="draft-phrasing"><option value="lyrical">Lyrical</option><option value="balanced">Équilibré</option><option value="rhythmic">Rythmique</option></select>
+              </label>
+              <label>Graine (optionnel)
+                <input id="draft-seed" type="number" min="0" placeholder="aléatoire">
+              </label>
+            </div>
+            <div class="actions">
+              <button class="btn primary" id="btn-draft">Composer les esquisses</button>
+              <span class="status" id="draft-status"></span>
+            </div>
+            <div class="results" id="draft-results"></div>
+          </div>
+
+          <div class="card col-5">
+            <h2>Export direct depuis un style</h2>
+            <p class="desc">Produit immédiatement le WAV (avec marqueurs de boucle RIFF smpl si activé) et le MIDI.</p>
+            <label>Style
+              <select id="style-select"></select>
+            </label>
+            <div class="row">
+              <label>Durée (s)
+                <input id="style-dur" type="number" min="5" max="120" value="20">
+              </label>
+              <label>Tempo (BPM)
+                <input id="style-tempo" type="number" min="40" max="220" placeholder="auto">
+              </label>
+            </div>
+            <div class="row">
+              <label>Tonalité (optionnel)
+                <input id="style-key" type="text" placeholder="ex. D minor">
+              </label>
+              <label>Graine
+                <input id="style-seed" type="number" min="0" value="7">
+              </label>
+            </div>
+            <div class="check-row">
+              <label class="inline"><input id="style-loop" type="checkbox" checked> Boucle sans raccord</label>
+              <label class="inline"><input id="style-synth" type="checkbox" checked> Palette synthé</label>
+            </div>
+            <div class="actions">
+              <button class="btn primary" id="btn-style">Rendre WAV + MIDI</button>
+              <span class="status" id="style-status"></span>
+            </div>
+            <div class="results" id="style-results"></div>
+          </div>
+
+          <div class="card" id="inspector-card" style="display:none;">
+            <div class="item-head">
+              <h2>Inspection de partition &amp; analyse</h2>
+              <span class="metrics" id="inspector-path"></span>
+            </div>
+            <div class="results" id="inspector-content"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- SFX & AMBIENCE -->
+      <section class="panel" id="panel-sfx">
+        <div class="grid">
+          <div class="card col-6">
+            <h2>Effets sonores (SFX)</h2>
+            <p class="desc">Crée un effet unique ou une famille de 2 à 12 prises avec écarts de hauteur et d’attaque.</p>
+            <label>Effet
+              <select id="sfx-kind"></select>
+            </label>
+            <div class="row">
+              <label>Nombre de prises
+                <input id="sfx-count" type="number" min="1" max="12" value="4">
+              </label>
+              <label>Écart hauteur (1/2 tons)
+                <input id="sfx-pitch-spread" type="number" min="0" max="12" step="0.1" value="0.8">
+              </label>
+              <label>Écart attaque (ms)
+                <input id="sfx-attack-spread" type="number" min="0" max="100" value="12">
+              </label>
+              <label>Graine
+                <input id="sfx-seed" type="number" min="0" value="7">
+              </label>
+            </div>
+            <div class="actions">
+              <button class="btn primary" id="btn-sfx">Générer les effets</button>
+              <span class="status" id="sfx-status"></span>
+            </div>
+            <div class="results" id="sfx-results"></div>
+          </div>
+
+          <div class="card col-6">
+            <h2>Ambiances en boucle</h2>
+            <p class="desc">Génère un fond continu sans clic avec chunk RIFF smpl intégré pour DAW et moteurs de jeu.</p>
+            <label>Ambiance
+              <select id="amb-kind"></select>
+            </label>
+            <div class="row">
+              <label>Durée de boucle (s)
+                <input id="amb-dur" type="number" min="5" max="60" value="12">
+              </label>
+              <label>Graine
+                <input id="amb-seed" type="number" min="0" value="7">
+              </label>
+            </div>
+            <div class="actions">
+              <button class="btn primary" id="btn-amb">Générer l’ambiance</button>
+              <span class="status" id="amb-status"></span>
+            </div>
+            <div class="results" id="amb-results"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- SYNTH LAB -->
+      <section class="panel" id="panel-synth">
+        <div class="grid">
+          <div class="card col-6">
+            <h2>Créer un patch de synthèse</h2>
+            <p class="desc">Décris un matériau ou un caractère sonore, puis décline des variantes à sonie égale.</p>
+            <label>Description du timbre
+              <textarea id="patch-brief">Cloche métallique chaude et douce, résonance courte et veloutée</textarea>
+            </label>
+            <div class="row">
+              <label>Note de test
+                <input id="patch-note" type="text" value="C4">
+              </label>
+              <label>Graine
+                <input id="patch-seed" type="number" min="0" value="7">
+              </label>
+            </div>
+            <div class="actions">
+              <button class="btn primary" id="btn-design">Créer le patch</button>
+              <span class="status" id="design-status"></span>
+            </div>
+            <div class="results" id="design-results"></div>
+          </div>
+
+          <div class="card col-6">
+            <h2>Auditionner un instrument</h2>
+            <p class="desc">Joue une courte phrase de référence sur n’importe quel timbre Studio ou synthétique.</p>
+            <label>Instrument
+              <select id="inst-select"></select>
+            </label>
+            <div class="actions">
+              <button class="btn primary" id="btn-play-inst">Écouter la phrase</button>
+              <span class="status" id="inst-status"></span>
+            </div>
+            <div class="results" id="inst-results"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ADAPTIVE PLAYER -->
+      <section class="panel" id="panel-adaptive">
+        <div class="card">
+          <h2>Lecteur musical adaptatif (Web Audio)</h2>
+          <p class="desc">Enchaîne introduction, boucle et sortie à l’échantillon près sur l’horloge Web Audio.</p>
+          <div class="timeline">
+            <div class="seg" id="seg-intro">INTRO</div>
+            <div class="seg" id="seg-loop">BOUCLE</div>
+            <div class="seg" id="seg-outro">SORTIE</div>
+          </div>
+          <div class="actions">
+            <button class="btn primary" id="play">Play</button>
+            <button class="btn" id="exit" disabled>Sortir en fin de boucle</button>
+            <button class="btn" id="stop" disabled>Stop</button>
+            <label class="inline" style="margin:0 0 0 auto;min-width:200px;">Volume
+              <input id="volume" type="range" min="0" max="1" value=".75" step=".01">
+            </label>
+          </div>
+          <p class="status" id="status" role="status" style="margin-top:12px;">Prêt à charger le pack adaptatif.</p>
+        </div>
+      </section>
+
+      <!-- LIBRARY & MCP -->
+      <section class="panel" id="panel-library">
+        <div class="grid">
+          <div class="card col-7">
+            <div class="item-head" style="margin-bottom:10px;">
+              <h2>Bibliothèque des rendus</h2>
+              <button class="btn" id="btn-refresh-outputs">Actualiser</button>
+            </div>
+            <div id="outputs-container"><p class="empty">Aucun rendu pour le moment.</p></div>
+          </div>
+
+          <div class="card col-5">
+            <h2>Endpoint MCP Streamable HTTP</h2>
+            <p class="desc">Connecte un client MCP compatible directement à ce serveur sur <code class="mono">/mcp</code>.</p>
+            <pre class="code" id="mcp-config"></pre>
+            <h3 style="margin-top:16px;">Parcours guidés (prompts)</h3>
+            <div id="mcp-prompts" class="results"></div>
+            <h3 style="margin-top:16px;">Outils exposés</h3>
+            <div id="mcp-tools" class="metrics" style="max-height:200px;overflow:auto;"></div>
+          </div>
+        </div>
+      </section>
+    </main>
   </div>
-  <label>Music volume <input id="volume" type="range" min="0" max="1" value=".75" step=".01"></label>
-  <p id="status" role="status">Ready to load the music.</p>
-  <script type="module">
-    import { AdaptiveMusicPlayer, loadAdaptivePack } from './player.mjs';
 
-    const status = document.querySelector('#status');
-    const play = document.querySelector('#play');
-    const exit = document.querySelector('#exit');
-    const stop = document.querySelector('#stop');
-    const volume = document.querySelector('#volume');
-    let context;
-    let player;
-    let update;
-
-    function refresh() {
-      const session = player?.session;
-      play.disabled = Boolean(session);
-      exit.disabled = !session || Boolean(session.outro);
-      stop.disabled = !session;
-      if (!session) {
-        status.textContent = 'Playback ended.';
-        return;
-      }
-      const now = context.currentTime;
-      status.textContent = now < session.loopAt ? 'Intro'
-        : now >= session.exitAt ? 'Outro'
-        : session.outro ? 'Outro queued for the next loop boundary' : 'Loop';
-      update = requestAnimationFrame(refresh);
-    }
-
-    play.addEventListener('click', async () => {
-      play.disabled = true;
-      status.textContent = 'Loading the intro, loop, and outro…';
-      try {
-        context ??= new AudioContext({ sampleRate: 48000 });
-        await context.resume();
-        player ??= new AdaptiveMusicPlayer(context, await loadAdaptivePack(context, '/pack/manifest.json'));
-        player.setVolume(volume.valueAsNumber);
-        player.play();
-        refresh();
-      } catch (error) {
-        play.disabled = false;
-        status.textContent = error.message;
-      }
-    });
-    exit.addEventListener('click', () => player.exitAfterLoop());
-    stop.addEventListener('click', () => {
-      cancelAnimationFrame(update);
-      player.stop();
-      refresh();
-    });
-    volume.addEventListener('input', () => player?.setVolume(volume.valueAsNumber));
-  </script>
+  <script type="module" src="./studio.mjs"></script>
 </body>
 </html>

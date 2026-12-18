@@ -18,20 +18,13 @@ const { INLINE_AUDIO_TOOLS } = require('./inline-audio');
 const { STUDIO_TOOLS } = require('./studio-tool-contracts');
 const { selectToolset, resolveToolCall } = require('./toolsets');
 const { SoundMcpError, errorDetails } = require('./tool-errors');
-const { RESOURCE_TEMPLATE, listPrompts, getPrompt, readOutputResource, attachOutputResources } = require('./mcp-workflows');
+const { RESOURCE_TEMPLATE, listPrompts, getPrompt, listRecentResources, completeArgument, readOutputResource, attachOutputResources } = require('./mcp-workflows');
 
 const PKG = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
 
 const SUPPORTED_PROTOCOLS = ['2024-11-05', '2025-03-26', '2025-06-18'];
 const PROTOCOL_FALLBACK = '2025-06-18';
 const TOOLSET = process.env.SOUNDMCP_TOOLSET?.trim() || 'full';
-const exposedTools = selectToolset(TOOLSET, STUDIO_TOOLS);
-const LEGACY_TOOLS = exposedTools.map(({ title, outputSchema, ...tool }) => {
-  if (!INLINE_AUDIO_TOOLS.has(tool.name)) return tool;
-  const { inline_audio, ...properties } = tool.inputSchema.properties;
-  return { ...tool, inputSchema: { ...tool.inputSchema, properties } };
-});
-let negotiatedProtocol = PROTOCOL_FALLBACK;
 
 const INSTRUCTIONS = [
   ui(
@@ -145,29 +138,6 @@ const INSTRUCTIONS = [
   ),
 ].join(' ');
 
-function profileInstructions() {
-  if (TOOLSET === 'full' || TOOLSET === 'studio') return INSTRUCTIONS;
-  const names = new Set(exposedTools.map(({ name }) => name));
-  const music = names.has('draft_music') && ui(
-    'Pars d’un brief avec draft_music ou rends un style avec create_music. Écoute un projet avec preview_music, vérifie ses mesures avec inspect_score, retouche la copie avec edit_music, puis livre avec finish_music.',
-    'Start from a brief with draft_music or render a style with create_music. Audition a project with preview_music, inspect bars with inspect_score, edit a copy with edit_music, and deliver with finish_music.',
-  );
-  const audition = names.has('audition_sound') ? ui(
-    'Écoute un timbre ou compare des prises avec audition_sound. Choisis mode=phrase, catalog ou comparison.',
-    'Audition a timbre or compare takes with audition_sound. Set mode to phrase, catalog, or comparison.',
-  ) : names.has('play_sound') && ui(
-    'Écoute un timbre avec play_sound ou compare des prises avec compare_sounds.',
-    'Hear one timbre with play_sound or compare takes with compare_sounds.',
-  );
-  const design = names.has('design_timbre') ? 'design_timbre (mode=create / vary)' : names.has('design_sound') && 'design_sound / vary_sound';
-  const presets = names.has('render_preset') ? 'render_preset (mode=effect / ambience)' : names.has('create_sfx') && 'create_sfx / create_ambience';
-  return [music, audition, design && ui(`Pour les patches, utilise ${design}.`, `For patches, use ${design}.`),
-    presets && ui(`Pour les effets et ambiances, utilise ${presets}.`, `For effects and ambience, use ${presets}.`),
-    ui('Trouve les presets dans list_catalog et les rendus existants dans manage_outputs. Garde render_id pour retrouver la livraison entière.',
-      'Find built-in presets with list_catalog and existing renders with manage_outputs. Keep render_id to recover a whole delivery.'),
-  ].filter(Boolean).join(' ');
-}
-
 const log = (...a) => {
   process.stderr.write(`[soundmcp] ${a.join(' ')}\n`);
 };
@@ -189,125 +159,189 @@ const respondError = (id, code, message, data) => {
   send({ jsonrpc: '2.0', id, error: { code, message, ...(data && { data }) } });
 };
 
-/* ---------------------------------- handlers ---------------------------------- */
+const cancelledRequests = new Set();
 
-function initializeResult(params) {
-  const requested = params && typeof params.protocolVersion === 'string' ? params.protocolVersion : '';
-  const protocolVersion = SUPPORTED_PROTOCOLS.includes(requested) ? requested : PROTOCOL_FALLBACK;
-  return {
-    protocolVersion,
-    capabilities: { tools: { listChanged: false }, resources: {}, prompts: {} },
-    serverInfo: { name: 'soundmcp', version: PKG.version },
-    instructions: profileInstructions(),
-  };
+function emitProgress(sendFn, token, progress, total, message) {
+  if (token === undefined || token === null || !sendFn) return;
+  sendFn({ jsonrpc: '2.0', method: 'notifications/progress', params: { progressToken: token, progress, total, ...(message && { message }) } });
 }
 
-async function handleRequest(msg) {
-  const { id, method, params } = msg;
-  const isNotification = id === undefined || id === null;
+function createMcpHandler({ toolset = TOOLSET, outputDir = DEFAULT_OUTPUT_DIR, sendNotification = null } = {}) {
+  const activeTools = selectToolset(toolset, STUDIO_TOOLS);
+  const legacyTools = activeTools.map(({ title, outputSchema, ...tool }) => {
+    if (!INLINE_AUDIO_TOOLS.has(tool.name)) return tool;
+    const { inline_audio, inline_audio_stereo, ...properties } = tool.inputSchema.properties;
+    return { ...tool, inputSchema: { ...tool.inputSchema, properties } };
+  });
+  let protocol = PROTOCOL_FALLBACK;
 
-  switch (method) {
-    case 'initialize': {
-      const result = initializeResult(params);
-      negotiatedProtocol = result.protocolVersion;
-      respond(id, result);
-      return;
-    }
+  function instructionsForToolset() {
+    if (toolset === 'full' || toolset === 'studio') return INSTRUCTIONS;
+    const names = new Set(activeTools.map(({ name }) => name));
+    const music = names.has('draft_music') && ui(
+      'Pars d’un brief avec draft_music ou rends un style avec create_music. Écoute un projet avec preview_music, vérifie ses mesures avec inspect_score, retouche la copie avec edit_music, puis livre avec finish_music.',
+      'Start from a brief with draft_music or render a style with create_music. Audition a project with preview_music, inspect bars with inspect_score, edit a copy with edit_music, and deliver with finish_music.',
+    );
+    const audition = names.has('audition_sound') ? ui(
+      'Écoute un timbre ou compare des prises avec audition_sound. Choisis mode=phrase, catalog ou comparison.',
+      'Audition a timbre or compare takes with audition_sound. Set mode to phrase, catalog, or comparison.',
+    ) : names.has('play_sound') && ui(
+      'Écoute un timbre avec play_sound ou compare des prises avec compare_sounds.',
+      'Hear one timbre with play_sound or compare takes with compare_sounds.',
+    );
+    const design = names.has('design_timbre') ? 'design_timbre (mode=create / vary)' : names.has('design_sound') && 'design_sound / vary_sound';
+    const presets = names.has('render_preset') ? 'render_preset (mode=effect / ambience)' : names.has('create_sfx') && 'create_sfx / create_ambience';
+    return [music, audition, design && ui(`Pour les patches, utilise ${design}.`, `For patches, use ${design}.`),
+      presets && ui(`Pour les effets et ambiances, utilise ${presets}.`, `For effects and ambience, use ${presets}.`),
+      ui('Trouve les presets dans list_catalog et les rendus existants dans manage_outputs. Garde render_id pour retrouver la livraison entière.',
+        'Find built-in presets with list_catalog and existing renders with manage_outputs. Keep render_id to recover a whole delivery.'),
+    ].filter(Boolean).join(' ');
+  }
 
-    case 'notifications/initialized':
-    case 'notifications/cancelled':
-    case 'initialized':
-      return; // notification : rien à faire
+  async function dispatch(msg, notify = sendNotification) {
+    const { id, method, params } = msg;
+    const isNotification = id === undefined || id === null;
+    const ok = (result) => (isNotification ? null : { jsonrpc: '2.0', id, result });
+    const err = (code, message, data) => {
+      if (isNotification) {
+        log(ui(`erreur sans destinataire: ${code} ${message}`, `error without a request ID: ${code} ${message}`));
+        return null;
+      }
+      return { jsonrpc: '2.0', id, error: { code, message, ...(data && { data }) } };
+    };
 
-    case 'ping':
-      respond(id, {});
-      return;
-
-    case 'tools/list':
-      respond(id, { tools: negotiatedProtocol === PROTOCOL_FALLBACK ? exposedTools : LEGACY_TOOLS });
-      return;
-
-    case 'tools/call': {
-      const requested = params && params.name;
-      const input = (params && params.arguments) || {};
-      try {
-        if (typeof input !== 'object' || Array.isArray(input)) throw new SoundMcpError('INCOMPATIBLE_PARAMETERS', ui(
-          'Les paramètres de l’outil doivent former un objet.', 'Tool arguments must be an object.',
-        ));
-        const { name, args: resolved } = resolveToolCall(requested, input, STUDIO_TOOLS);
-        if (TOOLSET === 'full' && name === 'manage_outputs' &&
-            (resolved.action === 'get' || (resolved.render_id !== undefined && resolved.action !== 'list'))) {
-          throw new SoundMcpError('INCOMPATIBLE_PARAMETERS', ui(
-            'Cette opération sur les livraisons est exposée dans le profil studio.',
-            'This delivery operation is exposed in the studio toolset.',
-          ), 'SOUNDMCP_TOOLSET=studio');
-        }
-        const args = negotiatedProtocol !== PROTOCOL_FALLBACK && INLINE_AUDIO_TOOLS.has(name)
-          ? { ...resolved, inline_audio: false } : resolved;
-        const result = await callTool(name, args);
-        if (negotiatedProtocol !== PROTOCOL_FALLBACK && result.structuredContent !== undefined) {
-          result.content.push({ type: 'text', text: JSON.stringify(result.structuredContent) });
-        }
-        if (negotiatedProtocol === PROTOCOL_FALLBACK) attachOutputResources(result);
-        respond(id, result);
-      } catch (err) {
-        const error = errorDetails(err);
-        log(`${ui('outil', 'tool')} ${requested}: ${error.message}`);
-        respond(id, {
-          content: [{ type: 'text', text: `❌ ${error.message}${error.hint ? `\n${error.hint}` : ''}` }],
-          _meta: { 'soundmcp/error': error },
-          isError: true,
+    switch (method) {
+      case 'initialize': {
+        const requested = params && typeof params.protocolVersion === 'string' ? params.protocolVersion : '';
+        const protocolVersion = SUPPORTED_PROTOCOLS.includes(requested) ? requested : PROTOCOL_FALLBACK;
+        protocol = protocolVersion;
+        return ok({
+          protocolVersion,
+          capabilities: { tools: { listChanged: false }, resources: {}, prompts: {}, completions: {} },
+          serverInfo: { name: 'soundmcp', version: PKG.version },
+          instructions: instructionsForToolset(),
         });
       }
-      return;
+
+      case 'notifications/initialized':
+      case 'initialized':
+        return null;
+
+      case 'notifications/cancelled': {
+        if (params?.requestId !== undefined && params?.requestId !== null) {
+          cancelledRequests.add(String(params.requestId));
+          if (cancelledRequests.size > 256) {
+            const first = cancelledRequests.values().next().value;
+            cancelledRequests.delete(first);
+          }
+        }
+        return null;
+      }
+
+      case 'ping':
+        return ok({});
+
+      case 'tools/list':
+        return ok({ tools: protocol === PROTOCOL_FALLBACK ? activeTools : legacyTools });
+
+      case 'tools/call': {
+        const reqKey = id !== undefined && id !== null ? String(id) : null;
+        if (reqKey && cancelledRequests.has(reqKey)) {
+          cancelledRequests.delete(reqKey);
+          return null;
+        }
+        const progressToken = params?._meta?.progressToken;
+        const requested = params && params.name;
+        const input = (params && params.arguments) || {};
+        try {
+          if (typeof input !== 'object' || Array.isArray(input)) throw new SoundMcpError('INCOMPATIBLE_PARAMETERS', ui(
+            'Les paramètres de l’outil doivent former un objet.', 'Tool arguments must be an object.',
+          ));
+          const { name, args: resolved } = resolveToolCall(requested, input, STUDIO_TOOLS);
+          if (toolset === 'full' && name === 'manage_outputs' &&
+              (resolved.action === 'get' || (resolved.render_id !== undefined && resolved.action !== 'list'))) {
+            throw new SoundMcpError('INCOMPATIBLE_PARAMETERS', ui(
+              'Cette opération sur les livraisons est exposée dans le profil studio.',
+              'This delivery operation is exposed in the studio toolset.',
+            ), 'SOUNDMCP_TOOLSET=studio');
+          }
+          emitProgress(notify, progressToken, 10, 100, ui(`Lancement de ${name}…`, `Starting ${name}…`));
+          const args = protocol !== PROTOCOL_FALLBACK && INLINE_AUDIO_TOOLS.has(name)
+            ? { ...resolved, inline_audio: false } : resolved;
+          const result = await callTool(name, args);
+          if (reqKey && cancelledRequests.has(reqKey)) {
+            cancelledRequests.delete(reqKey);
+            return null;
+          }
+          emitProgress(notify, progressToken, 100, 100, ui(`${name} terminé.`, `${name} complete.`));
+          if (protocol !== PROTOCOL_FALLBACK && result.structuredContent !== undefined) {
+            result.content.push({ type: 'text', text: JSON.stringify(result.structuredContent) });
+          }
+          if (protocol === PROTOCOL_FALLBACK) attachOutputResources(result);
+          return ok(result);
+        } catch (errorObj) {
+          if (reqKey && cancelledRequests.has(reqKey)) {
+            cancelledRequests.delete(reqKey);
+            return null;
+          }
+          const problem = errorDetails(errorObj);
+          log(`${ui('outil', 'tool')} ${requested}: ${problem.message}`);
+          return ok({
+            content: [{ type: 'text', text: `❌ ${problem.message}${problem.hint ? `\n${problem.hint}` : ''}` }],
+            _meta: { 'soundmcp/error': problem },
+            isError: true,
+          });
+        }
+      }
+
+      case 'logging/setLevel':
+        return ok({});
+
+      case 'resources/list':
+        return ok({ resources: listRecentResources(outputDir) });
+
+      case 'resources/templates/list':
+        return ok({ resourceTemplates: [RESOURCE_TEMPLATE] });
+
+      case 'resources/read':
+        try {
+          return ok(readOutputResource(params?.uri, outputDir));
+        } catch (errorObj) {
+          const problem = errorDetails(errorObj);
+          return err(-32002, problem.message, problem);
+        }
+
+      case 'prompts/list':
+        return ok({ prompts: listPrompts(activeTools) });
+
+      case 'prompts/get':
+        try {
+          return ok(getPrompt(params?.name, params?.arguments ?? {}, activeTools));
+        } catch (errorObj) {
+          const problem = errorDetails(errorObj);
+          return err(-32602, problem.message, problem);
+        }
+
+      case 'completion/complete':
+        return ok(completeArgument(params?.ref, params?.argument, outputDir));
+
+      case 'shutdown':
+        return ok({});
+
+      default:
+        if (isNotification) return null;
+        return err(-32601, ui(`Méthode inconnue: ${method}`, `Unknown method: ${method}`));
     }
-
-    case 'logging/setLevel':
-      respond(id, {});
-      return;
-
-    case 'resources/list':
-      respond(id, { resources: [] });
-      return;
-
-    case 'resources/templates/list':
-      respond(id, { resourceTemplates: [RESOURCE_TEMPLATE] });
-      return;
-
-    case 'resources/read':
-      try {
-        respond(id, readOutputResource(params?.uri, DEFAULT_OUTPUT_DIR));
-      } catch (err) {
-        const problem = errorDetails(err);
-        respondError(id, -32002, problem.message, problem);
-      }
-      return;
-
-    case 'prompts/list':
-      respond(id, { prompts: listPrompts(exposedTools) });
-      return;
-
-    case 'prompts/get':
-      try {
-        respond(id, getPrompt(params?.name, params?.arguments ?? {}, exposedTools));
-      } catch (err) {
-        const problem = errorDetails(err);
-        respondError(id, -32602, problem.message, problem);
-      }
-      return;
-
-    case 'completion/complete':
-      respond(id, { completion: { values: [], hasMore: false } });
-      return;
-
-    case 'shutdown':
-      respond(id, {});
-      return;
-
-    default:
-      if (isNotification) return; // notifications inconnues : ignorées
-      respondError(id, -32601, ui(`Méthode inconnue: ${method}`, `Unknown method: ${method}`));
   }
+
+  return { dispatch, tools: activeTools };
+}
+
+const defaultHandler = createMcpHandler({ toolset: TOOLSET, outputDir: DEFAULT_OUTPUT_DIR, sendNotification: send });
+
+async function handleRequest(msg) {
+  const response = await defaultHandler.dispatch(msg, send);
+  if (response) send(response);
 }
 
 /* ---------------------------------- boucle stdio ---------------------------------- */
@@ -342,6 +376,12 @@ function main() {
       return;
     }
 
+    if (msg.method === 'notifications/cancelled') {
+      // Traite les annulations immédiatement sans attendre la file de rendu.
+      handleRequest(msg).catch(() => {});
+      return;
+    }
+
     // Sérialise les traitements pour préserver l'ordre des réponses.
     const run = () => handleRequest(msg).catch((err) => {
       log(`${ui('erreur interne', 'internal error')} (${msg.method}): ${err.message}`);
@@ -358,4 +398,8 @@ function main() {
   process.on('SIGTERM', () => process.exit(0));
 }
 
-main();
+if (require.main === module) {
+  main();
+}
+
+module.exports = { createMcpHandler, INSTRUCTIONS, VERSION: PKG.version };

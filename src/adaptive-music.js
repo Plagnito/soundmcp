@@ -74,7 +74,7 @@ function exportAdaptiveMusic(song, plan, outputDir, base, bits, master) {
   for (const name of ['intro', 'loop', 'outro']) {
     const file = `${base}-${name}.wav`;
     const fullPath = path.join(outputDir, file);
-    const wav = writeWav(fullPath, left[name], right[name], song.sr, song.mono, bits);
+    const wav = writeWav(fullPath, left[name], right[name], song.sr, song.mono, bits, { loop: name === 'loop' });
     segments[name] = { file, start_sample: offset, end_sample_exclusive: offset + wav.samples, frames: wav.samples };
     offset += wav.samples;
     files.push({ path: fullPath, format: 'wav', segment: name, ...wav });

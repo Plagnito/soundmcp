@@ -948,7 +948,23 @@ function measureAudio({ L, R, samples }) {
 
 /* ---------------------------------- WAV ---------------------------------- */
 
-function wavEncoding(L, R, sr, mono, bits) {
+function smplChunk(sampleCount, sr) {
+  const chunk = Buffer.alloc(68);
+  chunk.write('smpl', 0, 'ascii');
+  chunk.writeUInt32LE(60, 4); // chunk data size
+  // manufacturer(8), product(12), samplePeriod(16)
+  chunk.writeUInt32LE(Math.round(1e9 / sr), 16);
+  chunk.writeUInt32LE(60, 20); // MIDI unity note (C4)
+  chunk.writeUInt32LE(1, 36);  // numSampleLoops
+  // sample loop 0 (24 bytes starting at offset 44)
+  chunk.writeUInt32LE(0, 44); // cuePointId
+  chunk.writeUInt32LE(0, 48); // type = forward loop
+  chunk.writeUInt32LE(0, 52); // start frame
+  chunk.writeUInt32LE(Math.max(0, sampleCount - 1), 56); // end frame
+  return chunk;
+}
+
+function wavEncoding(L, R, sr, mono, bits, options = {}) {
   if (![16, 24, 32].includes(bits)) throw new Error(ui(`Profondeur WAV invalide : ${bits}.`, `Invalid WAV bit depth: ${bits}.`));
   const float = bits === 32;
   const channels = mono ? 1 : 2;
@@ -957,8 +973,9 @@ function wavEncoding(L, R, sr, mono, bits) {
   const blockAlign = channels * bytesPerSample;
   const dataSize = n * blockAlign;
   const pad = dataSize % 2;
+  const trailer = options && options.loop && n > 0 ? smplChunk(n, sr) : null;
   const header = Buffer.alloc(float ? 58 : 44);
-  const bytes = header.length + dataSize + pad;
+  const bytes = header.length + dataSize + pad + (trailer ? trailer.length : 0);
   header.write('RIFF', 0, 'ascii');
   header.writeUInt32LE(bytes - 8, 4);
   header.write('WAVEfmt ', 8, 'ascii');
@@ -989,21 +1006,22 @@ function wavEncoding(L, R, sr, mono, bits) {
     }
     return buf.subarray(0, length * blockAlign);
   }
-  return { header, pad, blockAlign, writeBlock,
-    info: { bytes, samples: n, sr, channels, bits, encoding: float ? 'float' : 'pcm' } };
+  return { header, pad, trailer, blockAlign, writeBlock,
+    info: { bytes, samples: n, sr, channels, bits, encoding: float ? 'float' : 'pcm', ...(trailer ? { loopMetadata: true } : {}) } };
 }
 
-function wavBuffer(L, R, sr = SR, mono = false, bits = 16) {
-  const { header, writeBlock, info } = wavEncoding(L, R, sr, mono, bits);
+function wavBuffer(L, R, sr = SR, mono = false, bits = 16, options = {}) {
+  const { header, pad, trailer, writeBlock, info } = wavEncoding(L, R, sr, mono, bits, options);
   const buf = Buffer.alloc(info.bytes);
   header.copy(buf);
   writeBlock(buf.subarray(header.length), 0, info.samples);
+  if (trailer) trailer.copy(buf, header.length + info.samples * (mono ? 1 : 2) * (bits / 8) + pad);
   return buf;
 }
 
 /** WAV PCM 16/24 bits ou IEEE Float 32 bits pour les pistes séparées. */
-function writeWav(filePath, L, R, sr = SR, mono = false, bits = 16) {
-  const { header, pad, blockAlign, writeBlock, info } = wavEncoding(L, R, sr, mono, bits);
+function writeWav(filePath, L, R, sr = SR, mono = false, bits = 16, options = {}) {
+  const { header, pad, trailer, blockAlign, writeBlock, info } = wavEncoding(L, R, sr, mono, bits, options);
   const blockFrames = 16384;
   const buf = Buffer.allocUnsafe(blockFrames * blockAlign);
 
@@ -1018,6 +1036,7 @@ function writeWav(filePath, L, R, sr = SR, mono = false, bits = 16) {
         fs.writeFileSync(fd, writeBlock(buf, frame, length));
       }
       if (pad) fs.writeFileSync(fd, Buffer.alloc(1));
+      if (trailer) fs.writeFileSync(fd, trailer);
     } finally {
       fs.closeSync(fd);
     }

@@ -170,7 +170,7 @@ function checkDelivery() {
   assert.match(guided.messages[0].content.text, /compare_music_choices/);
   const blind = rpc('prompts/get', { name: 'blind_timbres', arguments: { instruments: 'clarinet, flute' } }, 'compact', 'en').result;
   assert.match(blind.messages[0].content.text, /audition_sound.+comparison/);
-  assert.deepEqual(rpc('prompts/list', {}, 'music').result.prompts.map(({ name }) => name), ['adaptive_loop']);
+  assert.deepEqual(rpc('prompts/list', {}, 'music').result.prompts.map(({ name }) => name), ['adaptive_loop', 'score_polish', 'collection_from_theme']);
 
   // Read the old flat archive layout and finish an interrupted grouped move.
   const manifest = initial.files.find(({ path: file }) => file === adaptive.manifest_path);

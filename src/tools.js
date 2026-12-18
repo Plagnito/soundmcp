@@ -43,7 +43,7 @@ const { CHOICES, PREFERENCES, readPreferences, applyPreference, withPreferences,
 const { ACTIONS: OUTPUT_ACTIONS, STATES: OUTPUT_STATES, recordOutputs, outputRenderSettings, manageOutputs, findReplay } = require('./output-library');
 const { SoundMcpError } = require('./tool-errors');
 const { CATALOG_CATEGORIES, toolContract } = require('./tool-contracts');
-const { appendInlineAudio, INLINE_AUDIO_TOOLS } = require('./inline-audio');
+const { appendInlineAudio, EXTENDED_INLINE_AUDIO_TOOLS } = require('./inline-audio');
 const { MAX_CROSSFADE_MS, planAdaptiveMusic, exportAdaptiveMusic } = require('./adaptive-music');
 const { previewLoopChoices } = require('./loop-audition');
 const { MAX_EXCERPT_BARS, PRESERVE_EXCERPT, readDevelopment } = require('./develop-excerpt');
@@ -1327,7 +1327,7 @@ function exportTrack(song, { format, bits, stems }, outputDir, base, onAudio) {
     } : undefined;
     const audio = renderSong(song, onStem);
     const file = path.join(outputDir, `${base}.wav`);
-    const wav = writeWav(file, audio.L, audio.R, audio.sr, audio.mono, bits);
+    const wav = writeWav(file, audio.L, audio.R, audio.sr, audio.mono, bits, { loop: Boolean(song.loop) });
     onAudio?.(audio);
     files.push({ path: file, format: 'wav', ...wav }, ...parts);
     audioInfo = { sr: wav.sr, bits: wav.bits, channels: wav.channels,
@@ -2194,9 +2194,13 @@ function renderSource(name, args, data, outputDir) {
 }
 
 async function callTool(name, args = {}) {
-  const inline = INLINE_AUDIO_TOOLS.has(name) ? args.inline_audio : undefined;
+  const inline = EXTENDED_INLINE_AUDIO_TOOLS.has(name) ? args.inline_audio : undefined;
   if (inline !== undefined && typeof inline !== 'boolean') {
     throw new SoundMcpError('INCOMPATIBLE_PARAMETERS', ui('inline_audio attend true ou false.', 'inline_audio must be true or false.'));
+  }
+  const inlineStereo = EXTENDED_INLINE_AUDIO_TOOLS.has(name) ? args.inline_audio_stereo : undefined;
+  if (inlineStereo !== undefined && typeof inlineStereo !== 'boolean') {
+    throw new SoundMcpError('INCOMPATIBLE_PARAMETERS', ui('inline_audio_stereo attend true ou false.', 'inline_audio_stereo must be true or false.'));
   }
   const conflict = CONFLICT_TOOLS.has(name) ? args.on_conflict : undefined;
   if (conflict !== undefined && !CONFLICT_POLICIES.includes(conflict)) throw new SoundMcpError('INCOMPATIBLE_PARAMETERS', ui(
@@ -2207,7 +2211,7 @@ async function callTool(name, args = {}) {
   const replay = key && findReplay(replayRoot, key);
   if (replay) return replay;
   const result = runTool(name, args);
-  if (inline) appendInlineAudio(name, result);
+  if (inline) appendInlineAudio(name, result, { stereo: Boolean(inlineStereo) });
   if (!OUTPUT_TOOLS.has(name)) return result;
   const data = result.structuredContent;
   const variants = name === 'create_sfx' ? data.variants : undefined;

@@ -3,6 +3,7 @@
 const { ui } = require('./language');
 const { TOOLS, CONFLICT_TOOLS, CONFLICT_POLICIES } = require('./tools');
 const { EXTENDED_ACTIONS, FILE_TYPES } = require('./output-library');
+const { EXTENDED_INLINE_AUDIO_TOOLS } = require('./inline-audio');
 
 const text = { type: 'string' };
 const id = { type: 'string', minLength: 1 };
@@ -112,18 +113,40 @@ function studioInventory(tool) {
   };
 }
 
+const INLINE_AUDIO_PROP = {
+  type: 'boolean', default: false,
+  description: ui(
+    'Ajoute un court extrait audio WAV dans la réponse MCP pour les clients compatibles audio.',
+    'Append a short WAV audio excerpt in the MCP response for audio-capable clients.',
+  ),
+};
+const INLINE_AUDIO_STEREO_PROP = {
+  type: 'boolean', default: false,
+  description: ui(
+    'Avec inline_audio=true, conserve la stéréo (utile pour la pièce virtuelle et les nappes larges).',
+    'With inline_audio=true, keep stereo channels (useful for room spatialization and wide pads).',
+  ),
+};
+
 const STUDIO_TOOLS = TOOLS.map((tool) => {
   if (tool.name === 'manage_outputs') return studioInventory(tool);
   const props = tool.inputSchema.properties;
-  const inputSchema = {
-    ...tool.inputSchema,
-    ...(example[tool.name] && { examples: example[tool.name] }),
-    ...(CONFLICT_TOOLS.has(tool.name) && { properties: { ...props, on_conflict: {
+  const extraProps = {
+    ...(CONFLICT_TOOLS.has(tool.name) && { on_conflict: {
       type: 'string', enum: CONFLICT_POLICIES, default: 'replace', description: ui(
         'replace conserve l’écriture habituelle. unique crée un dossier distinct. reuse reprend un rendu identique actif ou crée un dossier distinct.',
         'replace keeps the usual write behavior. unique creates a separate folder. reuse returns an identical active render or creates a separate folder.',
       ),
-    } } }),
+    } }),
+    ...(EXTENDED_INLINE_AUDIO_TOOLS.has(tool.name) && {
+      inline_audio: props.inline_audio ?? INLINE_AUDIO_PROP,
+      inline_audio_stereo: INLINE_AUDIO_STEREO_PROP,
+    }),
+  };
+  const inputSchema = {
+    ...tool.inputSchema,
+    ...(example[tool.name] && { examples: example[tool.name] }),
+    ...(Object.keys(extraProps).length && { properties: { ...props, ...extraProps } }),
   };
   const output = tool.outputSchema;
   const managed = output.properties?.managed_outputs;

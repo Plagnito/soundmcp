@@ -613,7 +613,7 @@ function createAmbience(kind, opts = {}) {
 
   const outDir = opts.outputDir || path.join(__dirname, '..', 'output');
   const file = path.join(outDir, `ambience-${kind}-${seed}.wav`);
-  const res = writeWav(file, outL, outR, sr, mono);
+  const res = writeWav(file, outL, outR, sr, mono, 16, { loop: true });
   return {
     path: file,
     kind,
