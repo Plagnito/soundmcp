@@ -48,6 +48,7 @@ const { MAX_CROSSFADE_MS, planAdaptiveMusic, exportAdaptiveMusic } = require('./
 const { previewLoopChoices } = require('./loop-audition');
 const { MAX_EXCERPT_BARS, PRESERVE_EXCERPT, readDevelopment } = require('./develop-excerpt');
 const { readMidiMotif } = require('./midi-motif');
+const { replaceFile } = require('./replace-file');
 
 const DEFAULT_OUTPUT_DIR = process.env.SOUNDMCP_OUTPUT_DIR
   ? path.resolve(process.env.SOUNDMCP_OUTPUT_DIR)
@@ -1321,8 +1322,14 @@ function exportTrack(song, { format, bits, stems }, outputDir, base, onAudio) {
   let audioInfo;
   if (format !== 'midi') {
     const parts = [];
+    const stemsDir = path.join(outputDir, `${base}-stems`);
+    // Ce nom est prévisible : un lien posé là enverrait les pupitres hors du dossier de sortie.
+    if (stems && fs.lstatSync(stemsDir, { throwIfNoEntry: false })?.isSymbolicLink()) {
+      throw new SoundMcpError('DESTINATION_REDIRECTED', ui('Le dossier des pupitres est un lien vers un autre dossier.',
+        'The stems directory is a link to another directory.'), ui('Choisis un autre titre ou un autre output_dir.', 'Choose another title or output_dir.'));
+    }
     const onStem = stems ? (name, L, R, sr, mono) => {
-      const file = path.join(outputDir, `${base}-stems`, `${name}.wav`);
+      const file = path.join(stemsDir, `${name}.wav`);
       parts.push({ path: file, format: 'wav', stem: name, ...writeWav(file, L, R, sr, mono, 32) });
     } : undefined;
     const audio = renderSong(song, onStem);
@@ -1356,7 +1363,7 @@ function exportMusic(song, outputs, outputDir, base, args, editions = getEdition
     });
     const file = path.join(outputDir, `${base}-editions.json`);
     const data = `${JSON.stringify({ title: song.meta.title, tempo: song.bpm, editions: manifest }, null, 2)}\n`;
-    fs.writeFileSync(file, data);
+    replaceFile(file, data);
     exported.files.push({ path: file, format: 'json', bytes: Buffer.byteLength(data) });
     exported.editions = manifest;
   }

@@ -145,7 +145,8 @@ test('les chemins venus du réseau restent dans le dossier de sortie', async () 
   fs.writeFileSync(secret, '{}');
   const link = path.join(output, 'lien');
   fs.symlinkSync(outside, link, 'junction');
-  for (const folder of [outside, path.join(output, '..', 'outside'), '../outside', link, path.join(link, 'neuf'), '\\\\serveur.invalid\\partage']) {
+  for (const folder of [outside, path.join(output, '..', 'outside'), '../outside', link, path.join(link, 'neuf'),
+    ...(process.platform === 'win32' ? ['\\\\serveur.invalid\\partage'] : [])]) {
     refused(await tool('create_sfx', { kind: 'coin', output_dir: folder }), folder);
   }
   assert.deepEqual(fs.readdirSync(outside), ['secret.json']);
@@ -220,5 +221,94 @@ test('ouvrir au réseau exige un jeton, demandé à chaque requête', async (t) 
     assert.equal(await status({}, { host: lanAddress }), 401);
     assert.equal(await status(bearer, { host: lanAddress }), 200);
   } else t.diagnostic('aucune interface réseau : accès externe non essayé');
+  studio.stop();
+});
+
+/** Tous les fichiers sous un dossier, sans suivre les liens. */
+function tree(folder) {
+  return fs.readdirSync(folder, { withFileTypes: true }).flatMap((entry) => {
+    const file = path.join(folder, entry.name);
+    return entry.isDirectory() ? [file, ...tree(file)] : [file];
+  });
+}
+
+test('titres, seeds et identifiants de fichier ne font pas sortir du dossier de sortie', async (t) => {
+  // Le dossier de sortie est à part, pour voir tout ce qui apparaît autour de lui.
+  const base = path.join(temporary, 'noms');
+  const own = path.join(base, 'sortie');
+  const elsewhere = path.join(base, 'ailleurs');
+  for (const folder of [own, elsewhere]) fs.mkdirSync(folder, { recursive: true });
+  const studio = await start({ SOUNDMCP_OUTPUT_DIR: own });
+  const call = async (name, args) => JSON.parse((await request(studio.port, '/mcp',
+    { method: 'POST', headers: json, body: rpc('tools/call', { name, arguments: args }) })).text).result;
+  const around = () => fs.readdirSync(base).sort().join();
+  const music = { style: 'lofi', duration_seconds: 5, format: 'both', palette: 'synth', seed: 1 };
+  const nasty = ['../evasion', '..\\..\\evasion', path.join(elsewhere, 'evasion'), 'C:evasion', 'C:\\evasion', '\\\\serveur.invalid\\p\\x',
+    'NUL', 'con', 'COM1.wav', 'a:flux', '..', '.', 'x\0y'];
+
+  for (const title of nasty) {
+    const made = await call('create_music', { ...music, title });
+    assert.equal(made.isError, undefined, `${title} : ${made.content[0].text}`);
+    for (const file of made.structuredContent.files) {
+      assert.equal(path.dirname(file.path), own, title);
+      assert.ok(fs.statSync(file.path).isFile() && fs.statSync(file.path).size === file.bytes, `${title} : ${file.path}`);
+    }
+  }
+  const sound = await call('design_sound', { brief: 'cloche', title: '../../evasion', duration_seconds: 1 });
+  for (const file of [sound.structuredContent.patch_path, sound.structuredContent.preview_path]) assert.ok(file.startsWith(own + path.sep), file);
+  for (const seed of ['../evasion', '1/../../evasion']) {
+    assert.equal((await call('create_music', { ...music, seed })).isError, true);
+    assert.equal((await call('create_sfx', { kind: 'coin', seed })).isError, true);
+  }
+  for (const kind of ['../evasion', '__proto__']) assert.equal((await call('create_sfx', { kind })).isError, true);
+  assert.equal(around(), 'ailleurs,sortie');
+  assert.deepEqual(tree(elsewhere), []);
+
+  // file_id : un vrai enregistrement posé dehors ne doit être atteint par aucune écriture de l'identifiant.
+  const uuid = '11111111-1111-4111-8111-111111111111';
+  const secret = path.join(elsewhere, 'secret.wav');
+  fs.writeFileSync(secret, 'contenu secret');
+  const stat = fs.statSync(secret, { bigint: true });
+  const record = (relative) => JSON.stringify({ tool: 'create_sfx', created_at: '2026-01-01T00:00:00Z', render_settings: { kind: 'coin', seed: 1 },
+    entries: [{ relative, fingerprint: `${stat.dev}:${stat.ino}:${stat.size}:${stat.mtimeNs}` }] });
+  fs.writeFileSync(path.join(elsewhere, `${uuid}.json`), record('secret.wav'));
+  const ids = [`../../ailleurs/${uuid}:0`, `..\\..\\ailleurs\\${uuid}:0`, `${path.join(elsewhere, uuid)}:0`, `C:${uuid}:0`, `${uuid}:../0`, `${uuid}:0`, 'NUL:0', 'con'];
+  const refused = async (label) => {
+    for (const id of ids) {
+      for (const reply of [await call('create_sfx', { source_file_id: id }), await call('manage_outputs', { action: 'archive', file_id: id }),
+        await call('manage_outputs', { action: 'get', file_id: id })]) assert.equal(reply.isError, true, `${label} ${id}`);
+      const file = await request(studio.port, `/api/file?id=${encodeURIComponent(id)}`);
+      assert.equal(file.status, 400, `${label} ${id}`);
+      assert.ok(!file.text.includes('contenu secret'));
+    }
+  };
+  await refused('sans enregistrement');
+  // Même un enregistrement interne falsifié ne désigne rien dehors, ni par « .. » ni par un lien.
+  fs.symlinkSync(elsewhere, path.join(own, 'lien'), 'junction');
+  for (const relative of ['../ailleurs/secret.wav', secret, 'lien/secret.wav']) {
+    fs.writeFileSync(path.join(own, '.soundmcp-outputs', `${uuid}.json`), record(relative));
+    const file = await request(studio.port, `/api/file?id=${encodeURIComponent(`${uuid}:0`)}`);
+    assert.equal(file.status, 400, relative);
+    assert.ok(!file.text.includes('contenu secret'), relative);
+    assert.equal((await call('manage_outputs', { action: 'archive', file_id: `${uuid}:0` })).isError, true, relative);
+  }
+  fs.unlinkSync(path.join(own, '.soundmcp-outputs', `${uuid}.json`));
+  assert.equal(fs.readFileSync(secret, 'utf8'), 'contenu secret');
+
+  // Le nom d'une sortie est prévisible : un lien déjà présent sous ce nom ne doit pas être suivi.
+  const before = tree(elsewhere).join();
+  fs.symlinkSync(elsewhere, path.join(own, 'piege-stems'), 'junction');
+  const stems = await call('create_music', { ...music, format: 'wav', stems: true, title: 'piege' });
+  assert.equal(tree(elsewhere).join(), before, 'pupitres écrits à travers un lien');
+  assert.equal(stems.isError, true);
+  let files = false;
+  try {
+    for (const name of ['piege2.mid', 'piege2-editions.json']) fs.symlinkSync(secret, path.join(own, name), 'file');
+    files = true;
+  } catch (error) { t.diagnostic(`liens de fichier non essayés (${error.code})`); }
+  if (files) {
+    await call('create_music', { ...music, title: 'piege2', editions: ['calm'] });
+    assert.equal(fs.readFileSync(secret, 'utf8'), 'contenu secret', 'écriture à travers un lien de fichier');
+  }
   studio.stop();
 });
