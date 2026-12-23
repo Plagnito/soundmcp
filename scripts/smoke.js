@@ -77,7 +77,10 @@ function checkWavHeader(file, label, expectSamples, expectSr = 44100, expectChan
   check(info.channels === expectChannels, `${label} : ${expectChannels} canal${expectChannels > 1 ? 'x' : ''} (lu ${info.channels})`);
   check(info.sr === expectSr, `${label} : ${expectSr} Hz`);
   check(info.bits === 16, `${label} : 16 bits`);
-  check(info.dataSize === info.bytes - 44, `${label} : tailles cohérentes (${info.dataSize} + 44 = ${info.bytes})`);
+  // Une boucle ajoute après les échantillons un bloc « smpl » de 68 octets qui porte ses points de reprise.
+  const trailer = info.bytes - 44 - info.dataSize;
+  const loopChunk = trailer === 68 && fs.readFileSync(file).toString('ascii', 44 + info.dataSize, 48 + info.dataSize) === 'smpl';
+  check(trailer === 0 || loopChunk, `${label} : tailles cohérentes (${info.dataSize} + 44 + ${trailer} = ${info.bytes})`);
   if (expectSamples !== undefined) {
     const samples = Math.round(info.dataSize / (info.channels * 2));
     check(samples === expectSamples, `${label} : ${samples} échantillons (attendu ${expectSamples})`);
