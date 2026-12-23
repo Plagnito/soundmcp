@@ -18,6 +18,7 @@ const { INLINE_AUDIO_TOOLS } = require('./inline-audio');
 const { STUDIO_TOOLS } = require('./studio-tool-contracts');
 const { selectToolset, resolveToolCall } = require('./toolsets');
 const { SoundMcpError, errorDetails } = require('./tool-errors');
+const { confinePaths } = require('./http-guard');
 const { RESOURCE_TEMPLATE, listPrompts, getPrompt, listRecentResources, completeArgument, readOutputResource, attachOutputResources } = require('./mcp-workflows');
 
 const PKG = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
@@ -166,7 +167,8 @@ function emitProgress(sendFn, token, progress, total, message) {
   sendFn({ jsonrpc: '2.0', method: 'notifications/progress', params: { progressToken: token, progress, total, ...(message && { message }) } });
 }
 
-function createMcpHandler({ toolset = TOOLSET, outputDir = DEFAULT_OUTPUT_DIR, sendNotification = null } = {}) {
+/** `confineTo` limite les chemins reçus à ce dossier. Le serveur HTTP le fournit, pas le serveur stdio. */
+function createMcpHandler({ toolset = TOOLSET, outputDir = DEFAULT_OUTPUT_DIR, sendNotification = null, confineTo = null } = {}) {
   const activeTools = selectToolset(toolset, STUDIO_TOOLS);
   const legacyTools = activeTools.map(({ title, outputSchema, ...tool }) => {
     if (!INLINE_AUDIO_TOOLS.has(tool.name)) return tool;
@@ -257,7 +259,9 @@ function createMcpHandler({ toolset = TOOLSET, outputDir = DEFAULT_OUTPUT_DIR, s
           if (typeof input !== 'object' || Array.isArray(input)) throw new SoundMcpError('INCOMPATIBLE_PARAMETERS', ui(
             'Les paramètres de l’outil doivent former un objet.', 'Tool arguments must be an object.',
           ));
-          const { name, args: resolved } = resolveToolCall(requested, input, STUDIO_TOOLS);
+          const call = resolveToolCall(requested, input, STUDIO_TOOLS);
+          const { name } = call;
+          const resolved = confineTo ? confinePaths(call.args, confineTo) : call.args;
           if (toolset === 'full' && name === 'manage_outputs' &&
               (resolved.action === 'get' || (resolved.render_id !== undefined && resolved.action !== 'list'))) {
             throw new SoundMcpError('INCOMPATIBLE_PARAMETERS', ui(
@@ -305,7 +309,7 @@ function createMcpHandler({ toolset = TOOLSET, outputDir = DEFAULT_OUTPUT_DIR, s
 
       case 'resources/read':
         try {
-          return ok(readOutputResource(params?.uri, outputDir));
+          return ok(readOutputResource(params?.uri, outputDir, confineTo));
         } catch (errorObj) {
           const problem = errorDetails(errorObj);
           return err(-32002, problem.message, problem);

@@ -5,6 +5,7 @@ const path = require('node:path');
 const { ui } = require('./language');
 const { openRegisteredOutput, manageOutputs } = require('./output-library');
 const { SoundMcpError } = require('./tool-errors');
+const { confinePath } = require('./http-guard');
 const { STYLE_IDS } = require('./styles');
 const { SFX_IDS } = require('./sfx');
 const { AMBIENCE_IDS } = require('./ambience');
@@ -207,7 +208,7 @@ function completeArgument(ref, argument, defaultOutputDir) {
   return { completion: { values: capped, total: values.length, hasMore: values.length > capped.length } };
 }
 
-function readOutputResource(uri, defaultOutputDir) {
+function readOutputResource(uri, defaultOutputDir, confineTo = null) {
   let parsed;
   try { parsed = new URL(uri); } catch { /* invalid URI */ }
   if (parsed?.protocol !== 'soundmcp:' || parsed.host !== 'outputs' || !/^\/[^/]+$/.test(parsed.pathname) ||
@@ -218,7 +219,8 @@ function readOutputResource(uri, defaultOutputDir) {
   try { fileId = decodeURIComponent(parsed.pathname.slice(1)); } catch {
     throw new SoundMcpError('RESOURCE_NOT_FOUND', ui('Identifiant de ressource invalide.', 'Invalid resource identifier.'));
   }
-  const outputDir = path.resolve(parsed.searchParams.get('directory') || defaultOutputDir);
+  const requested = parsed.searchParams.get('directory') || defaultOutputDir;
+  const outputDir = confineTo ? confinePath(requested, confineTo) : path.resolve(requested);
   const { fd, path: file, bytes } = openRegisteredOutput(outputDir, fileId);
   try {
     const mimeType = MIME_TYPES[path.extname(file).toLowerCase()];

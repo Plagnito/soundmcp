@@ -421,17 +421,15 @@ async function loadOutputs() {
 $('#btn-refresh-outputs').addEventListener('click', loadOutputs);
 
 async function loadMcpInfo() {
-  const mcpUrl = `${location.origin}/mcp`;
-  $('#mcp-config').textContent = JSON.stringify({
-    mcpServers: {
-      soundmcp: {
-        url: mcpUrl,
-        transport: 'streamable-http',
-      },
-    },
-  }, null, 2);
+  const showConfig = (headers) => {
+    $('#mcp-config').textContent = JSON.stringify({
+      mcpServers: { soundmcp: { url: `${location.origin}/mcp`, transport: 'streamable-http', ...headers } },
+    }, null, 2);
+  };
+  showConfig();
   try {
     const info = await api('/api/mcp/info');
+    if (info.auth_required) showConfig({ headers: { Authorization: 'Bearer <SOUNDMCP_HTTP_TOKEN>' } });
     $('#version-label').textContent = `v${info.version} · HTTP MCP`;
     $('#mcp-prompts').innerHTML = (info.prompts || []).map((p) => `
       <div class="item">

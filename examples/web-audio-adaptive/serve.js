@@ -5,6 +5,7 @@ const { createReadStream, existsSync, mkdirSync, readFileSync, realpathSync } = 
 const { execFileSync } = require('node:child_process');
 const path = require('node:path');
 const { createStudioRouter } = require('../../src/http-server');
+const { httpSettings, createHttpGuard } = require('../../src/http-guard');
 const { DEFAULT_OUTPUT_DIR } = require('../../src/tools');
 
 function packFile(argument) {
@@ -43,6 +44,8 @@ function loadPackRoutes(manifestFile) {
 }
 
 function serve() {
+  const settings = httpSettings();
+  const guard = createHttpGuard(settings);
   mkdirSync(DEFAULT_OUTPUT_DIR, { recursive: true });
   let packRoutes = loadPackRoutes(packFile(process.argv[2]));
 
@@ -54,6 +57,7 @@ function serve() {
 
   const routeStudio = createStudioRouter({
     outputDir: DEFAULT_OUTPUT_DIR,
+    authRequired: Boolean(settings.token),
     onAdaptivePack: (manifestPath) => {
       packRoutes = loadPackRoutes(manifestPath);
     },
@@ -67,6 +71,7 @@ function serve() {
       response.writeHead(400).end();
       return;
     }
+    if (!guard(request, response, url.pathname)) return;
     const handled = await routeStudio(request, response, url);
     if (handled) return;
 
@@ -100,10 +105,12 @@ function serve() {
   });
 
   const port = Number(process.argv[3] ?? process.env.PORT ?? 3000);
-  const host = '0.0.0.0';
+  const { host } = settings;
   server.listen(port, host, () => {
-    console.log('SoundMCP Studio & HTTP MCP on http://' + host + ':' + server.address().port + '/');
+    const name = host.includes(':') ? '[' + host + ']' : host;
+    console.log('SoundMCP Studio & HTTP MCP on http://' + name + ':' + server.address().port + '/');
     console.log('Streamable HTTP MCP endpoint: /mcp');
+    if (settings.token) console.log('Token required: Authorization: Bearer <SOUNDMCP_HTTP_TOKEN>, or as the password in a browser.');
   });
 }
 
@@ -111,6 +118,6 @@ try {
   serve();
 } catch (error) {
   console.error(error.message);
-  console.error('Pass the path of a SoundMCP adaptive manifest, or run node examples/godot-adaptive/prepare-demo.js first.');
+  console.error(error.hint ?? 'Pass the path of a SoundMCP adaptive manifest, or run node examples/godot-adaptive/prepare-demo.js first.');
   process.exitCode = 1;
 }

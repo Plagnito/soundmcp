@@ -61,6 +61,18 @@ Call `compare_music_choices` with `criterion: "loop"`. Each ranked WAV plays two
 
 The [Web Audio example](examples/web-audio-adaptive/) loads the resulting manifest and schedules intro, loop, and outro on the audio clock. It has a dedicated music gain for game mixers.
 
+### Web studio and MCP over HTTP
+
+`npm start` serves the studio and the `/mcp` endpoint at `http://127.0.0.1:3000/`, reachable from this machine only. Paths received over HTTP must stay inside the output directory. The stdio server keeps unrestricted access to your files.
+
+| Variable | Effect |
+|---|---|
+| `SOUNDMCP_HTTP_HOST` | Listening address, `127.0.0.1` by default. `0.0.0.0` opens it to the network and requires a token. |
+| `SOUNDMCP_HTTP_TOKEN` | Token of at least 16 characters. MCP clients send it as `Authorization: Bearer`. Browsers ask for it as the password, with any user name. |
+| `SOUNDMCP_HTTP_ALLOWED_HOSTS` | Accepted domain names, comma-separated, for example behind a proxy. Also requires a token. |
+
+The studio speaks unencrypted HTTP. Outside a trusted network, put it behind an HTTPS proxy.
+
 To render directly from a style, use `create_music` or the CLI.
 
 ```bash

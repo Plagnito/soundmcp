@@ -1,3 +1,9 @@
+# SoundMCP, prochaine version
+
+- Le studio web et `/mcp` n’écoutent que `127.0.0.1` par défaut. Les ouvrir au réseau exige `SOUNDMCP_HTTP_TOKEN`. Les autres sites sont refusés et les chemins reçus par HTTP restent dans le dossier de sortie.
+
+---
+
 # SoundMCP 2.5.1
 
 - La distribution Python fournit le serveur MCP et les banques Studio. Le lanceur utilise Node.js et écrit par défaut dans `~/.soundmcp/output`.

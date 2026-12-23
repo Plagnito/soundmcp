@@ -11,9 +11,9 @@ node examples/godot-adaptive/prepare-demo.js
 node examples/web-audio-adaptive/serve.js
 ```
 
-Open `http://127.0.0.1:8787/`, select **Play**, then request an exit while the loop runs. The outro starts at the next schedulable loop boundary. A request in the last 25 ms schedules it for the following boundary.
+Open `http://127.0.0.1:3000/`, select **Play**, then request an exit while the loop runs. The outro starts at the next schedulable loop boundary. A request in the last 25 ms schedules it for the following boundary.
 
-To use your own pack, pass the manifest path and keep the three WAVs beside it. An optional second argument specifies the port.
+To use your own pack, pass the manifest path and keep the three WAVs beside it. An optional second argument specifies the port. The server listens on this machine only. To open it to your network, set `SOUNDMCP_HTTP_HOST=0.0.0.0` and a `SOUNDMCP_HTTP_TOKEN` of at least 16 characters.
 
 ```bash
 node examples/web-audio-adaptive/serve.js path/to/track-adaptive.json
