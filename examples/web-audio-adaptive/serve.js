@@ -59,8 +59,14 @@ function serve() {
     },
   });
 
-  const server = createServer(async (request, response) => {
-    const url = new URL(request.url || '/', 'http://localhost');
+  async function answer(request, response) {
+    let url;
+    try {
+      url = new URL(request.url || '/', 'http://localhost');
+    } catch {
+      response.writeHead(400).end();
+      return;
+    }
     const handled = await routeStudio(request, response, url);
     if (handled) return;
 
@@ -82,6 +88,15 @@ function serve() {
     });
     input.once('error', () => response.destroy());
     response.once('close', () => input.destroy());
+  }
+
+  // Une requête en échec ne doit jamais arrêter le studio.
+  const server = createServer((request, response) => {
+    answer(request, response).catch((error) => {
+      console.error(error.message);
+      if (response.headersSent) response.destroy();
+      else response.writeHead(500).end();
+    });
   });
 
   const port = Number(process.argv[3] ?? process.env.PORT ?? 3000);
