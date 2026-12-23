@@ -8,6 +8,7 @@ const { callTool, DEFAULT_OUTPUT_DIR } = require('./tools');
 const { manageOutputs, openRegisteredOutput } = require('./output-library');
 const { listPrompts, listRecentResources } = require('./mcp-workflows');
 const { errorDetails } = require('./tool-errors');
+const { confinePath } = require('./http-guard');
 
 const MAX_BODY_BYTES = 2 * 1024 * 1024;
 const MIME_TYPES = {
@@ -127,13 +128,13 @@ function streamRegisteredFile(req, res, outputDir, fileId) {
   stream.pipe(res);
 }
 
-function createStudioRouter({ outputDir = DEFAULT_OUTPUT_DIR, toolset = process.env.SOUNDMCP_TOOLSET?.trim() || 'studio', onAdaptivePack = null } = {}) {
+function createStudioRouter({ outputDir = DEFAULT_OUTPUT_DIR, toolset = process.env.SOUNDMCP_TOOLSET?.trim() || 'studio', authRequired = false, onAdaptivePack = null } = {}) {
   const mcpSessions = new Map();
 
   function getSession(sessionId) {
     if (sessionId && mcpSessions.has(sessionId)) return mcpSessions.get(sessionId);
     const id = sessionId || randomUUID();
-    const handler = createMcpHandler({ toolset, outputDir });
+    const handler = createMcpHandler({ toolset, outputDir, confineTo: outputDir });
     const session = { id, handler };
     if (mcpSessions.size > 64) {
       const oldest = mcpSessions.keys().next().value;
@@ -199,13 +200,7 @@ function createStudioRouter({ outputDir = DEFAULT_OUTPUT_DIR, toolset = process.
 
   function safeProjectPath(candidate) {
     if (typeof candidate !== 'string' || !candidate.trim()) throw new Error('Missing project_path.');
-    const resolved = path.resolve(candidate);
-    const root = path.resolve(outputDir);
-    const rel = path.relative(root, resolved);
-    if (!rel || rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) {
-      throw new Error('Project must be inside the studio output directory.');
-    }
-    return resolved;
+    return confinePath(candidate, outputDir);
   }
 
   async function handleApi(req, res, url) {
@@ -232,6 +227,7 @@ function createStudioRouter({ outputDir = DEFAULT_OUTPUT_DIR, toolset = process.
       sendJson(res, 200, {
         version: VERSION,
         toolset,
+        auth_required: authRequired,
         tools: handler.tools.map((t) => ({ name: t.name, title: t.title, description: t.description.split('\n')[0] })),
         prompts: listPrompts(handler.tools),
         resources: listRecentResources(outputDir, 25),

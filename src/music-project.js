@@ -3,8 +3,7 @@
 const { ui } = require('./language');
 
 const fs = require('node:fs');
-const path = require('node:path');
-const { randomUUID } = require('node:crypto');
+const { replaceFile } = require('./replace-file');
 const { createSong } = require('./composer');
 const { INSTRUMENTS } = require('./dsp');
 const { midiToFreq } = require('./theory');
@@ -25,14 +24,7 @@ const LEVELS = { calm: { drum: -12, bass: -5, mel: -3.5, arp: -3 }, intense: { d
 
 function writeProject(file, song, bit_depth) {
   const data = JSON.stringify({ type: 'soundmcp-score', version: 1, bit_depth, song });
-  const temp = path.join(path.dirname(file), `.${randomUUID()}.json.tmp`);
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  try {
-    fs.writeFileSync(temp, data);
-    fs.renameSync(temp, file);
-  } finally {
-    if (fs.existsSync(temp)) fs.unlinkSync(temp);
-  }
+  replaceFile(file, data);
   return { path: file, format: 'project', bytes: Buffer.byteLength(data) };
 }
 

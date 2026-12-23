@@ -173,6 +173,18 @@ Passe `adaptive` à `finish_music` pour produire une introduction, une boucle et
 
 Le [lecteur Web Audio](examples/web-audio-adaptive/) utilise le même manifeste. Il programme les transitions sur l’horloge audio et expose un volume indépendant pour la musique.
 
+### Studio web et MCP par HTTP
+
+`npm start` ouvre le studio et le point d’accès `/mcp` sur `http://127.0.0.1:3000/`, joignable depuis cette machine seulement. Par HTTP, les chemins reçus restent dans le dossier de sortie. Le serveur stdio garde l’accès libre à vos fichiers.
+
+| Variable | Effet |
+|---|---|
+| `SOUNDMCP_HTTP_HOST` | Adresse d’écoute, `127.0.0.1` par défaut. `0.0.0.0` ouvre au réseau et exige un jeton. |
+| `SOUNDMCP_HTTP_TOKEN` | Jeton d’au moins 16 caractères. Les clients MCP l’envoient dans `Authorization: Bearer`. Le navigateur le demande comme mot de passe, avec un nom d’utilisateur quelconque. |
+| `SOUNDMCP_HTTP_ALLOWED_HOSTS` | Noms de domaine acceptés, séparés par des virgules, par exemple derrière un proxy. Exige aussi un jeton. |
+
+Le studio parle HTTP sans chiffrement : hors d’un réseau de confiance, placez-le derrière un proxy HTTPS.
+
 ### Développer un extrait
 
 Donne un nouveau `brief` à `draft_music` et sélectionne un passage dans `source_excerpt`. Utilise `inspect_score` pour trouver ses mesures. Par défaut, SoundMCP reprend la mélodie des deux premières mesures, les timbres dominants et les accords de la plage. `preserve` permet d’en garder seulement certains. Le moteur développe le thème dans une nouvelle partition. Le brief et les réglages explicites peuvent faire évoluer le tempo, la tonalité ou les mesures. `instrument_roles` peut remplacer un timbre repris.

@@ -10,8 +10,7 @@ const { performEvents } = require('./performance');
  * Utile pour les jeux : fichier léger, bouclable, éditable dans un DAW.
  */
 
-const fs = require('node:fs');
-const path = require('node:path');
+const { replaceFile } = require('./replace-file');
 const { musicClock, COMMON_METER } = require('./music-clock');
 const { SOUNDS } = require('./texture-voices');
 const { isCustom } = require('./custom-patch');
@@ -165,8 +164,7 @@ function renderMidiBuffer(song, title = 'SoundMCP') {
 
 function writeMidi(filePath, song, title) {
   const buf = renderMidiBuffer(song, title);
-  fs.mkdirSync(path.dirname(filePath), { recursive: true });
-  fs.writeFileSync(filePath, buf);
+  replaceFile(filePath, buf);
   return { bytes: buf.length };
 }
 
